@@ -1,23 +1,26 @@
 import { createFileRoute } from "@tanstack/react-router";
 
-// The home route ships no og:image, so serve-time hosting can inject the
-// project's social preview (explicit og:image or latest screenshot).
+// VibeSheet itself is three plain files in public/vibesheet/; this page just shows it full-screen.
 export const Route = createFileRoute("/")({
+  head: () => ({
+    meta: [
+      { title: "VibeSheet — أوراق دروس Vibe Coding" },
+      { name: "description", content: "مساحة عرض أوراق دروس HTML لتدريس دورة Vibe Coding." },
+      { property: "og:title", content: "VibeSheet" },
+      { property: "og:description", content: "مساحة عرض أوراق دروس HTML لتدريس دورة Vibe Coding." },
+      { property: "og:type", content: "website" },
+      { name: "twitter:card", content: "summary_large_image" },
+    ],
+  }),
   component: Index,
 });
 
-// IMPORTANT: Replace this placeholder. See ./README.md for routing conventions.
 function Index() {
   return (
-    <div
-      className="flex min-h-screen items-center justify-center"
-      style={{ backgroundColor: "#fcfbf8" }}
-    >
-      <img
-        data-lovable-blank-page-placeholder="REMOVE_THIS"
-        src="https://cdn.gpteng.co/blank-app-v1.svg"
-        alt="Your app will live here!"
-      />
-    </div>
+    <iframe
+      src="/vibesheet/index.html"
+      title="VibeSheet"
+      className="fixed inset-0 h-screen w-screen border-0"
+    />
   );
 }
