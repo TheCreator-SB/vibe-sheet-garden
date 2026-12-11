@@ -23,6 +23,7 @@
       <button class="btn ghost" id="prevBtn" title="الورقة السابقة">→ السابق</button>
       <span class="counter" id="counter">0 / 0</span>
       <button class="btn ghost" id="nextBtn" title="الورقة التالية">التالي ←</button>
+      <button class="btn edit-only" id="editSheetBtn" title="تعديل كود الورقة" hidden>تعديل الورقة</button>
       <button class="btn" id="presentBtn" title="وضع العرض والشرح">وضع العرض</button>
       <button class="icon-btn" id="settingsBtn" title="الإعدادات" aria-label="الإعدادات">⚙</button>
     </nav>
@@ -51,7 +52,7 @@
         <div class="placeholder" id="placeholder">
           <div class="ph-icon">❏</div>
           <h3 id="phTitle">اختر موضوعاً من الشريط الجانبي</h3>
-          <p id="phText">كل موضوع يمكن أن يحمل ورقة درس بصيغة HTML تستوردها من جهازك.</p>
+          <p id="phText">كل موضوع يمكن أن يحمل ورقة درس تضيفها بلصق كود HTML.</p>
           <button class="btn primary edit-only" id="phImport" hidden>استيراد ورقة HTML</button>
         </div>
       </div>
@@ -123,8 +124,25 @@
   <!-- قائمة إجراءات العقدة -->
   <div class="menu" id="nodeMenu" role="menu" hidden></div>
 
-  <!-- مدخلات الملفات المخفية -->
-  <input type="file" id="fileInput" accept=".html,.htm,text/html" hidden />
+  <!-- محرر كود الورقة: لا يُنفّذ الكود إلا داخل إطار الورقة المعزول -->
+  <dialog class="dialog code-dialog" id="sheetEditor" aria-labelledby="editorTitle">
+    <form id="sheetEditorForm">
+      <h3 id="editorTitle">إضافة / لصق كود ورقة HTML</h3>
+      <p id="editorTopic"></p>
+      <div class="btn-row">
+        <button type="button" class="btn small" id="pasteCode">لصق من الحافظة</button>
+        <button type="button" class="btn small ghost" id="clearCode">مسح</button>
+      </div>
+      <textarea id="sheetCode" dir="ltr" spellcheck="false" placeholder="الصق كود HTML الكامل للورقة هنا..." aria-label="كود ورقة HTML"></textarea>
+      <p class="editor-error" id="editorError" role="alert" hidden></p>
+      <div class="btn-row end">
+        <button type="button" class="btn ghost" id="cancelEditor">إلغاء</button>
+        <button type="submit" class="btn primary" id="saveCode">حفظ وعرض الورقة</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- مدخل النسخ الاحتياطية فقط -->
   <input type="file" id="backupInput" accept=".json,application/json" hidden />
 
   <div class="toasts" id="toasts" aria-live="polite"></div>

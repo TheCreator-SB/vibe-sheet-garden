@@ -32,3 +32,4 @@ use the editor.
 ## Project rules
 - VibeSheet lives only in `public/vibesheet/{index.html,styles.css,app.js}` (vanilla JS, no build step); `src/routes/index.tsx` just frames it full-screen. Why: the user requires a 3-file, framework-free codebase.
 - Imported lesson sheets render via iframe `srcdoc` with `sandbox` lacking `allow-same-origin`. Why: sheet scripts must not read the app's localStorage.
+- Sheet import, replacement, and editing share the HTML code dialog; the file picker is reserved for JSON backups. Why: one editor keeps raw sheet code and preview updates consistent.

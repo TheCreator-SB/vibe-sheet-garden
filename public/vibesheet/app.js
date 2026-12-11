@@ -82,7 +82,8 @@ ol{font-size:18px;line-height:2.1;margin-top:36px}
   /* ---------- الحالة ---------- */
   let state = load();
   let query = "";
-  let pendingFileTarget = null; // معرّف العقدة التي ننتظر ملفها
+  let editorTarget = null; // معرّف الموضوع الذي نحرر ورقته
+  let editorMode = "add";
 
   function load() {
     try {
@@ -213,11 +214,12 @@ ol{font-size:18px;line-height:2.1;margin-top:36px}
     const frame = $("sheetFrame");
     const crumbs = $("crumbs"); crumbs.innerHTML = "";
     const acts = $("stageActions"); acts.innerHTML = "";
+    $("editSheetBtn").hidden = !n?.sheet;
 
     if (!n) {
       frame.hidden = true; frame.removeAttribute("srcdoc"); $("placeholder").hidden = false;
       $("phTitle").textContent = "اختر موضوعاً من الشريط الجانبي";
-      $("phText").textContent = "كل موضوع يمكن أن يحمل ورقة درس بصيغة HTML تستوردها من جهازك.";
+      $("phText").textContent = "كل موضوع يمكن أن يحمل ورقة درس تضيفها بلصق كود HTML.";
       $("phImport").hidden = true;
     } else {
       pathTo(n.id).forEach((p, i, arr) => {
@@ -226,19 +228,19 @@ ol{font-size:18px;line-height:2.1;margin-top:36px}
         else crumbs.append(p.title);
       });
       if (n.sheet) {
-        if (frame.dataset.for !== n.id || frame.dataset.ver !== String(n.sheet.length)) {
-          frame.srcdoc = n.sheet; frame.dataset.for = n.id; frame.dataset.ver = String(n.sheet.length);
+        if (frame.dataset.for !== n.id || frame.srcdoc !== n.sheet) {
+          frame.srcdoc = n.sheet; frame.dataset.for = n.id;
           frame.style.animation = "none"; void frame.offsetWidth; frame.style.animation = "";
         }
         frame.hidden = false; $("placeholder").hidden = true;
-        acts.append(mkBtn("استبدال الورقة", () => pickFile(n.id)), mkBtn("إزالة الورقة", () => detachSheet(n.id), "danger"));
+        acts.append(mkBtn("استبدال الورقة", () => openSheetEditor(n.id)), mkBtn("إزالة الورقة", () => detachSheet(n.id), "danger"));
       } else {
         frame.hidden = true; frame.removeAttribute("srcdoc"); frame.dataset.for = "";
         $("placeholder").hidden = false;
         $("phTitle").textContent = n.title;
-        $("phText").textContent = "لا توجد ورقة درس لهذا الموضوع بعد. استورد ملف HTML جاهزاً من جهازك.";
+        $("phText").textContent = "لا توجد ورقة درس لهذا الموضوع بعد. أضف كود HTML للورقة.";
         $("phImport").hidden = false;
-        acts.append(mkBtn("استيراد ورقة", () => pickFile(n.id), "primary"));
+        acts.append(mkBtn("استيراد ورقة HTML", () => openSheetEditor(n.id), "primary"));
       }
     }
     // عدّاد وأزرار التنقل
@@ -336,22 +338,54 @@ ol{font-size:18px;line-height:2.1;margin-top:36px}
     save(); renderTree(); renderStage(); toast("تمت إزالة الورقة");
   }
 
-  /* ---------- استيراد الملفات ---------- */
-  function pickFile(id) { pendingFileTarget = id; $("fileInput").value = ""; $("fileInput").click(); }
-
-  $("fileInput").addEventListener("change", async (e) => {
-    const file = e.target.files[0]; const id = pendingFileTarget; pendingFileTarget = null;
-    if (!file || !id) return;
-    if (!/\.html?$/i.test(file.name) && file.type !== "text/html") return toast("الرجاء اختيار ملف بصيغة ‎.html", "warn");
-    const text = await file.text();
+  /* ---------- إضافة وتعديل كود HTML ---------- */
+  function openSheetEditor(id, edit = false) {
+    const n = find(id)?.node;
+    if (!n || state.settings.present) return;
+    editorTarget = id; editorMode = edit ? "edit" : "add";
+    $("editorTitle").textContent = "إضافة / لصق كود ورقة HTML";
+    $("editorTopic").textContent = n.title;
+    $("sheetCode").value = edit ? n.sheet || "" : "";
+    $("saveCode").textContent = edit ? "تم / حفظ التعديل" : "حفظ وعرض الورقة";
+    $("editorError").hidden = true;
+    $("sheetEditor").showModal(); $("sheetCode").focus();
+  }
+  function editorError(message) {
+    $("editorError").textContent = message; $("editorError").hidden = false;
+  }
+  $("cancelEditor").onclick = () => $("sheetEditor").close();
+  $("sheetEditor").addEventListener("close", () => { editorTarget = null; });
+  $("clearCode").onclick = () => { $("sheetCode").value = ""; $("editorError").hidden = true; $("sheetCode").focus(); };
+  $("sheetCode").oninput = () => { $("editorError").hidden = true; };
+  $("pasteCode").onclick = async () => {
+    const id = editorTarget;
+    const before = $("sheetCode").value;
+    try {
+      const text = await navigator.clipboard.readText();
+      if (!$("sheetEditor").open || editorTarget !== id || $("sheetCode").value !== before) return;
+      $("sheetCode").value = text; $("editorError").hidden = true; $("sheetCode").focus();
+    } catch (e) {
+      if ($("sheetEditor").open && editorTarget === id) editorError("تعذّر الوصول إلى الحافظة. الصق الكود مباشرة في الحقل.");
+    }
+  };
+  $("sheetEditorForm").onsubmit = (e) => {
+    e.preventDefault();
+    const id = editorTarget; const text = $("sheetCode").value;
+    if (!text.trim()) { editorError("الصق كود الورقة قبل الحفظ."); $("sheetCode").focus(); return; }
     const n = find(id)?.node; if (!n) return;
     const old = { sheet: n.sheet, sheetName: n.sheetName };
-    const replaced = !!n.sheet;
-    n.sheet = text; n.sheetName = file.name;
-    if (!save()) { Object.assign(n, old); return; }
-    select(id);
-    toast(replaced ? "تم استبدال الورقة" : "تم استيراد الورقة");
-  });
+    const oldActiveId = state.activeId;
+    const editing = editorMode === "edit";
+    n.sheet = text; n.sheetName = n.sheetName || "lesson.html";
+    state.activeId = id;
+    if (!save()) {
+      Object.assign(n, old); state.activeId = oldActiveId;
+      editorError("لم تُحفظ الورقة لأن مساحة التخزين ممتلئة. احتفظ بالكود وصدّر نسخة احتياطية."); return;
+    }
+    $("sheetEditor").close();
+    if (editing) { renderTree(); renderStage(); } else select(id);
+    toast(editing ? "تم حفظ تعديل الورقة" : "تم حفظ وعرض الورقة");
+  };
 
   /* ---------- القائمة المنبثقة ---------- */
   function openMenu(id, anchor) {
@@ -362,8 +396,8 @@ ol{font-size:18px;line-height:2.1;margin-top:36px}
     if (h.depth < MAX_DEPTH - 1) item(h.depth === 0 ? "+ إضافة موضوع فرعي" : "+ إضافة موضوع متداخل", () => addNode(id));
     item("✎ إعادة التسمية", () => startRename(id));
     m.append(document.createElement("hr"));
-    if (n.sheet) { item("⇄ استبدال الورقة", () => pickFile(id)); item("⊘ إزالة الورقة", () => detachSheet(id)); }
-    else item("⇪ استيراد ورقة HTML", () => pickFile(id));
+    if (n.sheet) { item("⇄ استبدال الورقة", () => openSheetEditor(id)); item("⊘ إزالة الورقة", () => detachSheet(id)); }
+    else item("⇪ استيراد ورقة HTML", () => openSheetEditor(id));
     m.append(document.createElement("hr"));
     item("🗑 حذف الموضوع", () => deleteNode(id), "danger");
     m.hidden = false;
@@ -474,7 +508,8 @@ ol{font-size:18px;line-height:2.1;margin-top:36px}
   $("nextBtn").onclick = () => step(1);
   $("presentBtn").onclick = () => setSetting("present", !state.settings.present);
   $("exitPresent").onclick = () => setSetting("present", false);
-  $("phImport").onclick = () => state.activeId && pickFile(state.activeId);
+  $("phImport").onclick = () => state.activeId && openSheetEditor(state.activeId);
+  $("editSheetBtn").onclick = () => state.activeId && openSheetEditor(state.activeId, true);
 
   // البحث الفوري
   $("search").addEventListener("input", (e) => { query = e.target.value.trim(); renderTree(); });
@@ -488,7 +523,7 @@ ol{font-size:18px;line-height:2.1;margin-top:36px}
 
   // اختصارات لوحة المفاتيح (في RTL: السهم الأيسر = التالي)
   document.addEventListener("keydown", (e) => {
-    const typing = /INPUT|SELECT|TEXTAREA/.test(document.activeElement?.tagName) || $("dialog").open;
+    const typing = /INPUT|SELECT|TEXTAREA/.test(document.activeElement?.tagName) || $("dialog").open || $("sheetEditor").open;
     if (e.key === "Escape") { closeMenu(); if ($("drawer").classList.contains("open")) openDrawer(false); else if (state.settings.present && !typing) setSetting("present", false); }
     if (typing) return;
     if (e.key === "ArrowLeft") step(1);
