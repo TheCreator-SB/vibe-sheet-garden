@@ -80,6 +80,9 @@ ol{font-size:18px;line-height:2.1;margin-top:36px}
   const DEFAULT_SETTINGS = { present: false, autoCollapse: false, side: "start", width: "medium", padding: 24, tone: "stone", sidebarW: 300, collapsed: false };
 
   /* ---------- الحالة ---------- */
+  let loadWarning = "";
+  let hasSavedWorkspace = false;
+  let autosaveTimer;
   let state = load();
   let query = "";
   let editorTarget = null; // معرّف الموضوع الذي نحرر ورقته
@@ -88,22 +91,44 @@ ol{font-size:18px;line-height:2.1;margin-top:36px}
   function load() {
     try {
       const raw = localStorage.getItem(STORAGE_KEY);
-      if (raw) {
+      if (raw !== null) {
+        hasSavedWorkspace = true;
         const s = JSON.parse(raw);
         if (Array.isArray(s.tree)) return { tree: s.tree, activeId: s.activeId || null, settings: { ...DEFAULT_SETTINGS, ...s.settings } };
+        throw new Error("Invalid workspace");
       }
-    } catch (e) { /* بيانات تالفة: نبدأ من جديد */ }
+    } catch (e) {
+      // لا نستبدل مساحة عمل محفوظة أو غير متاحة ببيانات تجريبية.
+      loadWarning = "تعذّرت قراءة مساحة العمل المحفوظة. لم نستبدل بياناتك. تحقق من سماح المتصفح بالتخزين أو استعد نسخة احتياطية.";
+      return { tree: [], activeId: null, settings: { ...DEFAULT_SETTINGS } };
+    }
     const tree = demoTree();
     return { tree, activeId: tree[0].children[0].id, settings: { ...DEFAULT_SETTINGS } };
+  }
+
+  function showSaveStatus(message, failed = false) {
+    clearTimeout(autosaveTimer);
+    const badge = $("autosaveStatus");
+    badge.textContent = message; badge.hidden = false;
+    badge.classList.toggle("error", failed);
+    if (!failed) autosaveTimer = setTimeout(() => { badge.hidden = true; }, 2500);
   }
 
   function save() {
     try {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
       updateStorageInfo();
+      showSaveStatus("تم الحفظ تلقائياً");
       return true;
     } catch (e) {
-      toast("مساحة التخزين في المتصفح ممتلئة. صدّر نسخة احتياطية واحذف بعض الأوراق.", "warn");
+      const message = e?.name === "QuotaExceededError" || e?.name === "NS_ERROR_DOM_QUOTA_REACHED"
+        ? "لم تُحفظ التغييرات: مساحة التخزين ممتلئة. صدّر نسخة احتياطية واحذف بعض الأوراق."
+        : "لم تُحفظ التغييرات: تعذّر الوصول إلى تخزين المتصفح. اسمح بالتخزين وصدّر نسخة احتياطية قبل إغلاق الصفحة.";
+      const badge = $("autosaveStatus");
+      const alreadyWarned = badge.classList.contains("error") && badge.title === message;
+      badge.title = message;
+      showSaveStatus("تعذّر الحفظ التلقائي", true);
+      if (!alreadyWarned) toast(message, "warn");
       return false;
     }
   }
@@ -263,7 +288,8 @@ ol{font-size:18px;line-height:2.1;margin-top:36px}
     pathTo(id).slice(0, -1).forEach((p) => (p.open = true));
     const n = find(id)?.node;
     if (n?.sheet && state.settings.autoCollapse) setCollapsed(true);
-    save(); renderTree(); renderStage();
+    const saved = save(); renderTree(); renderStage();
+    return saved;
   }
 
   function step(dir) {
@@ -292,8 +318,7 @@ ol{font-size:18px;line-height:2.1;margin-top:36px}
     const n = node(title.trim());
     if (parent) { parent.children.push(n); parent.open = true; } else state.tree.push(n);
     query = ""; $("search").value = "";
-    select(n.id);
-    toast("تمت الإضافة");
+    if (select(n.id)) toast("تمت الإضافة");
   }
 
   function startRename(id) {
@@ -327,7 +352,7 @@ ol{font-size:18px;line-height:2.1;margin-top:36px}
     }
     h.list.splice(h.list.indexOf(n), 1);
     if (state.activeId && !find(state.activeId)) state.activeId = h.parent ? h.parent.id : null;
-    save(); renderTree(); renderStage(); toast("تم الحذف");
+    const saved = save(); renderTree(); renderStage(); if (saved) toast("تم الحذف");
   }
 
   async function detachSheet(id) {
@@ -335,7 +360,7 @@ ol{font-size:18px;line-height:2.1;margin-top:36px}
     const ok = await ask({ title: "إزالة الورقة؟", text: "سيبقى الموضوع «" + n.title + "» في الشجرة دون ورقة.", okText: "إزالة", danger: true });
     if (!ok) return;
     n.sheet = null; n.sheetName = null;
-    save(); renderTree(); renderStage(); toast("تمت إزالة الورقة");
+    const saved = save(); renderTree(); renderStage(); if (saved) toast("تمت إزالة الورقة");
   }
 
   /* ---------- إضافة وتعديل كود HTML ---------- */
@@ -380,7 +405,7 @@ ol{font-size:18px;line-height:2.1;margin-top:36px}
     state.activeId = id;
     if (!save()) {
       Object.assign(n, old); state.activeId = oldActiveId;
-      editorError("لم تُحفظ الورقة لأن مساحة التخزين ممتلئة. احتفظ بالكود وصدّر نسخة احتياطية."); return;
+      editorError("تعذّر حفظ الورقة في تخزين المتصفح. احتفظ بالكود وصدّر نسخة احتياطية."); return;
     }
     $("sheetEditor").close();
     if (editing) { renderTree(); renderStage(); } else select(id);
@@ -487,18 +512,18 @@ ol{font-size:18px;line-height:2.1;margin-top:36px}
       const ok = await ask({ title: "استعادة النسخة؟", text: "ستستبدل الشجرة الحالية بالكامل بمحتوى الملف.", okText: "استعادة", danger: true });
       if (!ok) return;
       state.tree = data.tree; state.settings = { ...DEFAULT_SETTINGS, ...data.settings }; state.activeId = sheetNodes()[0]?.id || null;
-      save(); applySettings(); renderTree(); renderStage(); toast("تمت الاستعادة");
+      const saved = save(); applySettings(); renderTree(); renderStage(); if (saved) toast("تمت الاستعادة");
     } catch (err) { toast("الملف غير صالح كنسخة احتياطية من VibeSheet", "warn"); }
   };
   $("resetDemo").onclick = async () => {
     if (!(await ask({ title: "إعادة البيانات التجريبية؟", text: "ستُحذف كل المواضيع والأوراق الحالية وتعود الأمثلة الأولى.", okText: "إعادة", danger: true }))) return;
     state.tree = demoTree(); state.activeId = state.tree[0].children[0].id; query = ""; $("search").value = "";
-    save(); renderTree(); renderStage(); toast("عادت البيانات التجريبية");
+    const saved = save(); renderTree(); renderStage(); if (saved) toast("عادت البيانات التجريبية");
   };
   $("clearAll").onclick = async () => {
     if (!(await ask({ title: "حذف كل الدروس؟", text: "ستُحذف الشجرة كاملة مع كل الأوراق. ننصح بتصدير نسخة احتياطية أولاً.", okText: "حذف الكل", danger: true }))) return;
     state.tree = []; state.activeId = null;
-    save(); renderTree(); renderStage(); toast("تم حذف كل الدروس");
+    const saved = save(); renderTree(); renderStage(); if (saved) toast("تم حذف كل الدروس");
   };
 
   /* ---------- أزرار عامة ---------- */
@@ -541,6 +566,7 @@ ol{font-size:18px;line-height:2.1;margin-top:36px}
       const w = sideRight ? rect.right - ev.clientX : ev.clientX - rect.left;
       state.settings.sidebarW = Math.max(220, Math.min(520, Math.round(w)));
       document.documentElement.style.setProperty("--sidebar-w", state.settings.sidebarW + "px");
+      save();
     };
     const up = () => { ws.classList.remove("resizing"); removeEventListener("pointermove", move); removeEventListener("pointerup", up); save(); };
     addEventListener("pointermove", move); addEventListener("pointerup", up);
@@ -550,5 +576,7 @@ ol{font-size:18px;line-height:2.1;margin-top:36px}
   applySettings();
   renderTree();
   renderStage();
-  save();
+  if (loadWarning) { showSaveStatus("تعذّرت استعادة البيانات", true); toast(loadWarning, "warn"); }
+  else if (!hasSavedWorkspace) save();
+  else updateStorageInfo();
 })();
