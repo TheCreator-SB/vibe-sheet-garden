@@ -206,6 +206,7 @@ ol{font-size:18px;line-height:2.1;margin-top:36px}
 
         row.append(caret, title);
         if (n.sheet) { const d = document.createElement("span"); d.className = "sheet-dot"; d.title = "تحتوي ورقة درس"; row.append(d); }
+        if (n.notes) { const nm = document.createElement("span"); nm.className = "note-mark"; nm.textContent = "✎"; nm.title = "يوجد شرح محفوظ"; row.append(nm); }
 
         const more = document.createElement("button");
         more.className = "node-more"; more.textContent = "⋯"; more.title = "إجراءات";
@@ -412,6 +413,64 @@ ol{font-size:18px;line-height:2.1;margin-top:36px}
     toast(editing ? "تم حفظ تعديل الورقة" : "تم حفظ وعرض الورقة");
   };
 
+  /* ---------- مذكرة الشرح الخاصة (لا تظهر أبداً داخل الورقة أو في وضع العرض) ---------- */
+  let notesTarget = null;
+  // عرض القراءة: # عنوان، - نقطة، ... أو (وقفة) سطر توقف
+  function renderNotesRead(text) {
+    const box = $("notesRead"); box.innerHTML = "";
+    if (!text.trim()) { const p = document.createElement("p"); p.className = "notes-empty"; p.textContent = "لا يوجد شرح بعد. انتقل إلى وضع التعديل لإضافته."; box.append(p); return; }
+    let ul = null;
+    for (const raw of text.split(/\r?\n/)) {
+      const line = raw.trim();
+      if (/^[-•*]\s+/.test(line)) { if (!ul) { ul = document.createElement("ul"); box.append(ul); } const li = document.createElement("li"); li.textContent = line.replace(/^[-•*]\s+/, ""); ul.append(li); continue; }
+      ul = null;
+      if (!line) continue;
+      let el;
+      if (/^#{1,3}\s+/.test(line)) { el = document.createElement(line.startsWith("##") ? "h4" : "h3"); el.textContent = line.replace(/^#+\s+/, ""); }
+      else if (/^(\.\.\.|…|\(وقفة\)|\[وقفة\])/.test(line)) { el = document.createElement("p"); el.className = "pause"; el.textContent = line; }
+      else { el = document.createElement("p"); el.textContent = line; }
+      el.dir = "auto"; box.append(el);
+    }
+  }
+  function setNotesMode(mode) {
+    const edit = mode === "edit";
+    $("notesRead").hidden = edit; $("notesEdit").hidden = !edit;
+    $("notesModeRead").classList.toggle("on", !edit); $("notesModeEdit").classList.toggle("on", edit);
+    $("notesModeRead").setAttribute("aria-pressed", String(!edit)); $("notesModeEdit").setAttribute("aria-pressed", String(edit));
+    if (edit) $("notesText").focus(); else renderNotesRead($("notesText").value);
+  }
+  function openNotes(id) {
+    const n = find(id)?.node;
+    if (!n || state.settings.present) return;
+    notesTarget = id;
+    $("notesTopic").textContent = n.title;
+    $("notesText").value = n.notes || "";
+    $("notesError").hidden = true;
+    $("notesDialog").showModal();
+    setNotesMode(n.notes ? "read" : "edit");
+  }
+  function commitNotes(text, msg) {
+    const n = find(notesTarget)?.node; if (!n) return false;
+    const old = n.notes;
+    if (text.trim()) n.notes = text; else delete n.notes;
+    if (!save()) { if (old === undefined) delete n.notes; else n.notes = old; $("notesError").textContent = "تعذّر حفظ الشرح في تخزين المتصفح. انسخ النص وصدّر نسخة احتياطية."; $("notesError").hidden = false; return false; }
+    renderTree(); toast(msg); return true;
+  }
+  $("notesModeRead").onclick = () => setNotesMode("read");
+  $("notesModeEdit").onclick = () => setNotesMode("edit");
+  $("notesClose").onclick = () => $("notesDialog").close();
+  $("notesDialog").addEventListener("close", () => { notesTarget = null; });
+  $("notesText").oninput = () => { $("notesError").hidden = true; };
+  $("notesSave").onclick = () => { if (commitNotes($("notesText").value, "تم حفظ الشرح")) setNotesMode("read"); };
+  $("notesDelete").onclick = async () => {
+    const id = notesTarget; const dlg = $("notesDialog");
+    dlg.close();
+    const yes = await ask({ title: "حذف الشرح؟", text: "سيُحذف نص الشرح لهذا الموضوع نهائياً.", okText: "حذف", danger: true });
+    notesTarget = id;
+    if (yes) { $("notesText").value = ""; commitNotes("", "تم حذف الشرح"); notesTarget = null; return; }
+    dlg.showModal(); setNotesMode("read");
+  };
+
   /* ---------- القائمة المنبثقة ---------- */
   function openMenu(id, anchor) {
     const h = find(id); if (!h) return;
@@ -423,6 +482,7 @@ ol{font-size:18px;line-height:2.1;margin-top:36px}
     m.append(document.createElement("hr"));
     if (n.sheet) { item("⇄ استبدال الورقة", () => openSheetEditor(id)); item("⊘ إزالة الورقة", () => detachSheet(id)); }
     else item("⇪ استيراد ورقة HTML", () => openSheetEditor(id));
+    item("📓 إظهار الشرح", () => openNotes(id));
     m.append(document.createElement("hr"));
     item("🗑 حذف الموضوع", () => deleteNode(id), "danger");
     m.hidden = false;
@@ -548,7 +608,7 @@ ol{font-size:18px;line-height:2.1;margin-top:36px}
 
   // اختصارات لوحة المفاتيح (في RTL: السهم الأيسر = التالي)
   document.addEventListener("keydown", (e) => {
-    const typing = /INPUT|SELECT|TEXTAREA/.test(document.activeElement?.tagName) || $("dialog").open || $("sheetEditor").open;
+    const typing = /INPUT|SELECT|TEXTAREA/.test(document.activeElement?.tagName) || $("dialog").open || $("sheetEditor").open || $("notesDialog").open;
     if (e.key === "Escape") { closeMenu(); if ($("drawer").classList.contains("open")) openDrawer(false); else if (state.settings.present && !typing) setSetting("present", false); }
     if (typing) return;
     if (e.key === "ArrowLeft") step(1);

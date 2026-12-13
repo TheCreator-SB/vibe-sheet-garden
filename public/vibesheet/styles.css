@@ -210,3 +210,24 @@ input[type="range"] { accent-color: var(--accent); width: 150px; }
   .stage-actions { flex-wrap: wrap; }
   .code-dialog { padding: 16px; }
 }
+
+/* ============ مذكرة الشرح ============ */
+.note-mark { font-size: 11px; color: var(--ink-soft); flex-shrink: 0; }
+body.present .note-mark { display: none; }
+.notes-dialog { width: min(760px, calc(100vw - 24px)); max-height: calc(100dvh - 24px); padding: 36px 44px; overflow: auto; font-family: "Times New Roman", Times, serif; line-height: 1.8; }
+.notes-dialog * { font-family: inherit; }
+.notes-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; flex-wrap: wrap; border-bottom: 1px solid var(--line); padding-bottom: 14px; margin-bottom: 20px; }
+.notes-head h3 { margin: 0; font-size: 26px; }
+.notes-head p { margin: 2px 0 0; color: var(--ink-soft); font-style: italic; }
+.notes-modes { display: flex; gap: 6px; }
+.notes-modes .btn.on { background: var(--accent); color: #fff; border-color: var(--accent); }
+.notes-read { font-size: 19px; color: var(--ink); unicode-bidi: plaintext; }
+.notes-read h3 { font-size: 24px; margin: 22px 0 8px; }
+.notes-read h4 { font-size: 20px; margin: 18px 0 6px; color: var(--accent); }
+.notes-read p { margin: 0 0 12px; }
+.notes-read ul { margin: 0 0 14px; padding-inline-start: 24px; }
+.notes-read .pause { color: var(--ink-soft); font-style: italic; text-align: center; letter-spacing: .05em; }
+.notes-read .notes-empty { color: var(--ink-soft); font-style: italic; }
+.notes-edit textarea { width: 100%; height: min(50dvh, 420px); resize: vertical; padding: 16px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); color: var(--ink); font-size: 18px; line-height: 1.8; }
+.notes-hint { color: var(--ink-soft); font-size: 14px; margin: 6px 0; }
+@media (max-width: 640px) { .notes-dialog { padding: 22px 18px; } }

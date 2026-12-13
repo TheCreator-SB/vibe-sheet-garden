@@ -6,4 +6,6 @@
 # Automatic persistence
 - [x] Audit immediate saves and protect saved work during startup failures.
 - [x] Add unobtrusive autosave confirmation and clear storage-failure warnings.
-- [ ] Test all workspace actions and reload restoration.
+- [x] Test all workspace actions and reload restoration.
+# Speaker notes
+- [x] Private per-topic lesson script with read/edit modes, saved with the workspace.

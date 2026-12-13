@@ -34,3 +34,4 @@ use the editor.
 - Imported lesson sheets render via iframe `srcdoc` with `sandbox` lacking `allow-same-origin`. Why: sheet scripts must not read the app's localStorage.
 - Sheet import, replacement, and editing share the HTML code dialog; the file picker is reserved for JSON backups. Why: one editor keeps raw sheet code and preview updates consistent.
 - Persist workspace mutations synchronously through the shared save function; never overwrite stored data on startup after a read failure. Why: reloads must retain committed work and storage errors must remain visible.
+- Speaker notes are stored as `node.notes` in the workspace tree and never injected into sheet `srcdoc`. Why: notes must stay private to the presenter.

@@ -142,6 +142,31 @@
     </form>
   </dialog>
 
+  <!-- مذكرة الشرح الخاصة بالمقدّم: لا تظهر في الورقة ولا في وضع العرض -->
+  <dialog class="dialog notes-dialog" id="notesDialog" aria-labelledby="notesTitle">
+    <div class="notes-head">
+      <div>
+        <h3 id="notesTitle">مذكرة الشرح</h3>
+        <p id="notesTopic"></p>
+      </div>
+      <div class="notes-modes" role="group" aria-label="وضع المذكرة">
+        <button type="button" class="btn small" id="notesModeRead">وضع القراءة والمراجعة</button>
+        <button type="button" class="btn small" id="notesModeEdit">وضع التعديل</button>
+      </div>
+    </div>
+    <article class="notes-read" id="notesRead" dir="rtl"></article>
+    <div class="notes-edit" id="notesEdit" hidden>
+      <textarea id="notesText" dir="auto" aria-label="نص الشرح" placeholder="الصق نص الشرح هنا (Ctrl+V)…&#10;# عنوان&#10;- نقطة&#10;... وقفة"></textarea>
+      <p class="notes-hint">تلميح: ابدأ السطر بـ # لعنوان، و - لنقطة، و ... لوقفة.</p>
+      <div class="btn-row"><button type="button" class="btn primary" id="notesSave">حفظ الشرح</button></div>
+    </div>
+    <p class="editor-error" id="notesError" role="alert" hidden></p>
+    <div class="btn-row end">
+      <button type="button" class="btn danger" id="notesDelete">حذف الشرح</button>
+      <button type="button" class="btn ghost" id="notesClose">إغلاق</button>
+    </div>
+  </dialog>
+
   <!-- مدخل النسخ الاحتياطية فقط -->
   <input type="file" id="backupInput" accept=".json,application/json" hidden />
 
